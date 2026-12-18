@@ -22,13 +22,17 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -84,6 +88,9 @@ class RootBridgeClient(
         val readFd = pipe[0]
         val writeFd = pipe[1]
 
+        val cancelSent = AtomicBoolean(false)
+        val scanFinished = AtomicBoolean(false)
+
         try {
             try {
                 service.streamWalk(
@@ -105,23 +112,54 @@ class RootBridgeClient(
                 closeQuietly(writeFd, "writeFd", scanId)
             }
 
-            DataInputStream(
-                BufferedInputStream(
-                    ParcelFileDescriptor.AutoCloseInputStream(readFd),
-                    PIPE_BUFFER_BYTES
-                )
-            ).use { input ->
-                while (true) {
+            coroutineScope {
+                val cancelWatcher = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        if (!scanFinished.get()) {
+                            // Close readFd first to immediately unblock DataInputStream.read().
+                            closeQuietly(readFd, "readFd", scanId)
+                            if (cancelSent.compareAndSet(false, true)) {
+                                try {
+                                    service.cancelScan(scanId)
+                                } catch (re: RemoteException) {
+                                    Log.w(TAG, "cancelScan($scanId) failed during cancellation", re)
+                                }
+                            }
+                        }
+                    }
+                }
+                try {
+                    DataInputStream(
+                        BufferedInputStream(
+                            ParcelFileDescriptor.AutoCloseInputStream(readFd),
+                            PIPE_BUFFER_BYTES
+                        )
+                    ).use { input ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val record = BinaryWireCodec.readRecord(input) ?: break
+                            emit(record)
+                        }
+                    }
+                    scanFinished.set(true)
+                } catch (e: IOException) {
+                    // If cancellation closed readFd to unblock read(), propagate CancellationException.
                     currentCoroutineContext().ensureActive()
-                    val record = BinaryWireCodec.readRecord(input) ?: break
-                    emit(record)
+                    scanFinished.set(true)
+                    throw e
+                } finally {
+                    cancelWatcher.cancel()
                 }
             }
         } catch (e: CancellationException) {
-            try {
-                service.cancelScan(scanId)
-            } catch (re: RemoteException) {
-                Log.w(TAG, "cancelScan($scanId) failed during cancellation", re)
+            if (cancelSent.compareAndSet(false, true)) {
+                try {
+                    service.cancelScan(scanId)
+                } catch (re: RemoteException) {
+                    Log.w(TAG, "cancelScan($scanId) failed during cancellation", re)
+                }
             }
             throw e
         } finally {
