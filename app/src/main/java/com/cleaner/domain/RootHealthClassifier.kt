@@ -140,10 +140,7 @@ object RootHealthClassifier {
             manager = manager,
             suVersion = effectiveSuVersion.ifBlank { manager.displayName },
             uid = env.uid,
-            pid = env.pid,
-            mountNsMatched = true,
-            mountMasterActive = true,
-            serviceBound = true
+            pid = env.pid
         )
     }
 

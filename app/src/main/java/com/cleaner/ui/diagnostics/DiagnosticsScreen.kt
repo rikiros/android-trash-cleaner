@@ -357,16 +357,10 @@ private fun HealthyCard(state: RootHealthState.Healthy) {
             DiagnosticRow(label = "Root Manager", value = state.manager.displayName)
             DiagnosticRow(label = "su Version", value = state.suVersion)
             DiagnosticRow(label = "Process Identity", value = "uid=${state.uid} / pid=${state.pid}", monospace = true)
-            DiagnosticRow(
-                label = "Mount Namespace",
-                value = if (state.mountNsMatched && state.mountMasterActive) "Matched (FLAG_MOUNT_MASTER)" else "Degraded"
-            )
+            DiagnosticRow(label = "Mount Namespace", value = "Matched (FLAG_MOUNT_MASTER)")
             DiagnosticRow(label = "/data/media/0", value = "Readable")
             DiagnosticRow(label = "/data/data", value = "Readable")
-            DiagnosticRow(
-                label = "RootService IPC",
-                value = if (state.serviceBound) "Bound (CleanerRootService)" else "Unbound"
-            )
+            DiagnosticRow(label = "RootService IPC", value = "Bound (CleanerRootService)")
         }
     }
 }

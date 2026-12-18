@@ -38,9 +38,6 @@ class RootHealthClassifierTest {
         assertEquals("KernelSU 1.0.2", healthy.suVersion)
         assertEquals(0, healthy.uid)
         assertEquals(4242, healthy.pid)
-        assertTrue(healthy.mountNsMatched)
-        assertTrue(healthy.mountMasterActive)
-        assertTrue(healthy.serviceBound)
     }
 
     @Test

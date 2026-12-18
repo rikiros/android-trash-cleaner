@@ -10,14 +10,17 @@ enum class RootManagerType(val displayName: String) {
 sealed interface RootHealthState {
     data object Checking : RootHealthState
 
+    /**
+     * Invariant: only constructed by [com.cleaner.domain.RootHealthClassifier] when
+     * `uid == 0`, `FLAG_MOUNT_MASTER` is active, the service mount namespace matches
+     * PID 1, `/data/media/0` and `/data/data` are readable, and `CleanerRootService`
+     * is actively bound.
+     */
     data class Healthy(
         val manager: RootManagerType,
         val suVersion: String,
         val uid: Int,
-        val pid: Int,
-        val mountNsMatched: Boolean,
-        val mountMasterActive: Boolean,
-        val serviceBound: Boolean
+        val pid: Int
     ) : RootHealthState
 
     data class RootDenied(
