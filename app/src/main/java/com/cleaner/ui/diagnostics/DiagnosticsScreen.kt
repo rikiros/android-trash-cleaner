@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,9 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cleaner.domain.model.RootHealthState
+import com.cleaner.domain.model.ScanBenchmarkState
+import java.util.Locale
 
 @Composable
 fun DiagnosticsScreen(
@@ -35,9 +40,13 @@ fun DiagnosticsScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.rootHealth.collectAsStateWithLifecycle()
+    val benchmarkState by viewModel.scanBenchmark.collectAsStateWithLifecycle()
     DiagnosticsContent(
         state = state,
+        benchmarkState = benchmarkState,
         onRetryRootBind = viewModel::retryRootBind,
+        onRunBenchmarkScan = viewModel::runBenchmarkScan,
+        onCancelBenchmarkScan = viewModel::cancelBenchmarkScan,
         modifier = modifier
     )
 }
@@ -45,7 +54,10 @@ fun DiagnosticsScreen(
 @Composable
 fun DiagnosticsContent(
     state: RootHealthState,
+    benchmarkState: ScanBenchmarkState,
     onRetryRootBind: () -> Unit,
+    onRunBenchmarkScan: () -> Unit,
+    onCancelBenchmarkScan: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -81,6 +93,13 @@ fun DiagnosticsContent(
                 is RootHealthState.ServiceCrashed -> ServiceCrashedCard(state)
             }
 
+            StorageScanBenchmarkCard(
+                enabled = state is RootHealthState.Healthy,
+                benchmarkState = benchmarkState,
+                onRunBenchmarkScan = onRunBenchmarkScan,
+                onCancelBenchmarkScan = onCancelBenchmarkScan
+            )
+
             if (state !is RootHealthState.Checking) {
                 FilledTonalButton(
                     onClick = onRetryRootBind,
@@ -90,6 +109,191 @@ fun DiagnosticsContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StorageScanBenchmarkCard(
+    enabled: Boolean,
+    benchmarkState: ScanBenchmarkState,
+    onRunBenchmarkScan: () -> Unit,
+    onCancelBenchmarkScan: () -> Unit
+) {
+    val isRunning = benchmarkState is ScanBenchmarkState.Running
+    val (badgeLabel, badgeBg, badgeFg) = when (benchmarkState) {
+        is ScanBenchmarkState.Idle -> Triple(
+            "READY",
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        is ScanBenchmarkState.Running -> Triple(
+            "SCANNING",
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer
+        )
+        is ScanBenchmarkState.Completed -> if (benchmarkState.metSubTenSecondTarget) {
+            Triple(
+                "< 10s TARGET MET",
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        } else {
+            Triple(
+                "COMPLETED (> 10s)",
+                MaterialTheme.colorScheme.secondaryContainer,
+                MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        is ScanBenchmarkState.Cancelled -> Triple(
+            "CANCELLED",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        is ScanBenchmarkState.Failed -> Triple(
+            "FAILED",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            StatusBadge(
+                label = badgeLabel,
+                containerColor = badgeBg,
+                contentColor = badgeFg
+            )
+            Text(
+                text = "Storage Scan Benchmark",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                text = "Read-only uid=0 PFD pipe traversal over /data/media/0 and /data/data with Os.lstat() and zero su -c subshells.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (isRunning) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            if (benchmarkState !is ScanBenchmarkState.Idle) {
+                DiagnosticRow(
+                    label = "Elapsed Time",
+                    value = formatDuration(benchmarkState.elapsedMs),
+                    monospace = true
+                )
+                DiagnosticRow(
+                    label = "Files",
+                    value = String.format(Locale.US, "%,d", benchmarkState.fileCount),
+                    monospace = true
+                )
+                DiagnosticRow(
+                    label = "Directories",
+                    value = String.format(Locale.US, "%,d", benchmarkState.dirCount),
+                    monospace = true
+                )
+                DiagnosticRow(
+                    label = "Symlinks (skipped)",
+                    value = String.format(Locale.US, "%,d", benchmarkState.symlinkCount),
+                    monospace = true
+                )
+                if (benchmarkState.errorCount > 0L) {
+                    DiagnosticRow(
+                        label = "Unreadable Entries",
+                        value = String.format(Locale.US, "%,d", benchmarkState.errorCount),
+                        monospace = true
+                    )
+                }
+                DiagnosticRow(
+                    label = "Allocated Storage",
+                    value = formatBytes(benchmarkState.totalAllocatedBytes),
+                    monospace = true
+                )
+                if (benchmarkState.lastSamplePath.isNotBlank()) {
+                    Text(
+                        text = benchmarkState.lastSamplePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (benchmarkState is ScanBenchmarkState.Completed) {
+                val targetNote = if (benchmarkState.metSubTenSecondTarget) {
+                    "< 10s target met (${formatDuration(benchmarkState.elapsedMs)})"
+                } else {
+                    "Completed in ${formatDuration(benchmarkState.elapsedMs)} (exceeded 10s target)"
+                }
+                Text(
+                    text = targetNote,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (benchmarkState.metSubTenSecondTarget) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
+            if (benchmarkState is ScanBenchmarkState.Failed) {
+                Text(
+                    text = benchmarkState.errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (isRunning) {
+                OutlinedButton(
+                    onClick = onCancelBenchmarkScan,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "Cancel Scan")
+                }
+            } else {
+                Button(
+                    onClick = onRunBenchmarkScan,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "Run Benchmark Scan")
+                }
+            }
+        }
+    }
+}
+
+private fun formatDuration(elapsedMs: Long): String {
+    return if (elapsedMs < 1_000L) {
+        "$elapsedMs ms"
+    } else {
+        String.format(Locale.US, "%.2f s (%d ms)", elapsedMs / 1000.0, elapsedMs)
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    val kb = 1_024.0
+    val mb = kb * 1_024.0
+    val gb = mb * 1_024.0
+    return when {
+        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.2f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.US, "%.1f KB", bytes / kb)
+        else -> "$bytes B"
     }
 }
 
@@ -267,7 +471,8 @@ private fun ErrorDiagnosticCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             details.forEach { (label, value) ->
-                DiagnosticRow(label = label, value = value, monospace = label.contains("ns")) }
+                DiagnosticRow(label = label, value = value, monospace = label.contains("ns"))
+            }
             if (remediationSteps.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
