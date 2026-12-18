@@ -45,6 +45,9 @@ class RootBridgeClient(
 
     suspend fun checkRootHealth(): RootHealthState = withContext(Dispatchers.IO) {
         bindMutex.withLock {
+            if (Shell.getCachedShell()?.isRoot == false) {
+                evictCachedShell()
+            }
             val defaultShell = Shell.getShell()
             if (!defaultShell.isRoot) {
                 unbindInternal()
@@ -144,6 +147,9 @@ class RootBridgeClient(
             unbindInternal()
         }
 
+        if (Shell.getCachedShell()?.isRoot == false) {
+            evictCachedShell()
+        }
         val defaultShell = Shell.getShell()
         if (!defaultShell.isRoot) {
             unbindInternal()
@@ -343,6 +349,16 @@ class RootBridgeClient(
         activeConnection = null
         if (conn != null) {
             unbindConnection(conn)
+        }
+        evictCachedShell()
+    }
+
+    private fun evictCachedShell() {
+        val cached = Shell.getCachedShell() ?: return
+        try {
+            cached.close()
+        } catch (e: IOException) {
+            Log.w(TAG, "Failed to close cached libsu shell", e)
         }
     }
 
