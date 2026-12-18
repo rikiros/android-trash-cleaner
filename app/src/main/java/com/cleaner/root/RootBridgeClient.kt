@@ -6,17 +6,28 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.DeadObjectException
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import com.cleaner.domain.RootBindOutcome
 import com.cleaner.domain.RootEnvSnapshot
 import com.cleaner.domain.RootHealthClassifier
+import com.cleaner.domain.model.FileRecord
 import com.cleaner.domain.model.RootHealthState
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +39,7 @@ class RootBridgeClient(
     private val appContext: Context
 ) {
     private val bindMutex = Mutex()
+    private val scanIdGenerator = AtomicInteger(1)
     private var activeService: IRootCleanerService? = null
     private var activeConnection: ServiceConnection? = null
 
@@ -56,9 +68,102 @@ class RootBridgeClient(
         }
     }
 
+    fun streamWalk(
+        roots: List<String>,
+        excludePrefixes: List<String> = emptyList()
+    ): Flow<FileRecord> = flow {
+        val service = ensureBoundService()
+        val scanId = scanIdGenerator.getAndIncrement()
+        val pipe = ParcelFileDescriptor.createPipe()
+        val readFd = pipe[0]
+        val writeFd = pipe[1]
+
+        try {
+            try {
+                service.streamWalk(
+                    scanId,
+                    roots.toTypedArray(),
+                    excludePrefixes.toTypedArray(),
+                    writeFd
+                )
+            } catch (e: DeadObjectException) {
+                Log.w(TAG, "CleanerRootService died starting streamWalk scanId=$scanId", e)
+                unbind()
+                throw IOException("RootService terminated before streaming started", e)
+            } catch (e: RemoteException) {
+                Log.w(TAG, "RemoteException starting streamWalk scanId=$scanId", e)
+                unbind()
+                throw IOException("Binder call streamWalk failed", e)
+            } finally {
+                // Close app's local writeFd copy immediately so EOF propagates when uid=0 finishes.
+                closeQuietly(writeFd, "writeFd", scanId)
+            }
+
+            DataInputStream(
+                BufferedInputStream(
+                    ParcelFileDescriptor.AutoCloseInputStream(readFd),
+                    PIPE_BUFFER_BYTES
+                )
+            ).use { input ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val record = BinaryWireCodec.readRecord(input) ?: break
+                    emit(record)
+                }
+            }
+        } catch (e: CancellationException) {
+            try {
+                service.cancelScan(scanId)
+            } catch (re: RemoteException) {
+                Log.w(TAG, "cancelScan($scanId) failed during cancellation", re)
+            }
+            throw e
+        } finally {
+            closeQuietly(readFd, "readFd", scanId)
+        }
+    }.flowOn(Dispatchers.IO)
+
     suspend fun unbind() {
         bindMutex.withLock {
             unbindInternal()
+        }
+    }
+
+    private suspend fun ensureBoundService(): IRootCleanerService = bindMutex.withLock {
+        val existing = activeService
+        if (existing != null) {
+            try {
+                if (existing.ping()) {
+                    return@withLock existing
+                }
+            } catch (e: DeadObjectException) {
+                Log.w(TAG, "Cached RootService binder died; rebinding for streamWalk", e)
+            } catch (e: RemoteException) {
+                Log.w(TAG, "Cached RootService ping failed; rebinding for streamWalk", e)
+            }
+            unbindInternal()
+        }
+
+        val defaultShell = Shell.getShell()
+        if (!defaultShell.isRoot) {
+            unbindInternal()
+            throw IOException("Root shell unavailable for streamWalk")
+        }
+
+        when (val result = bindServiceWithTimeout()) {
+            is BindAttempt.Success -> result.service
+            is BindAttempt.Timeout -> throw IOException(
+                "CleanerRootService bind timed out after ${result.timeoutMs} ms"
+            )
+            is BindAttempt.Failed -> throw IOException(result.detail)
+        }
+    }
+
+    private fun closeQuietly(pfd: ParcelFileDescriptor, label: String, scanId: Int) {
+        try {
+            pfd.close()
+        } catch (e: IOException) {
+            Log.d(TAG, "Closing $label for scanId=$scanId returned: ${e.message}")
         }
     }
 
@@ -288,5 +393,6 @@ class RootBridgeClient(
         private const val TAG = "RootBridgeClient"
         const val BIND_TIMEOUT_MS = 6_000L
         private const val FALLBACK_SHELL_TIMEOUT_SEC = 10L
+        private const val PIPE_BUFFER_BYTES = 65_536
     }
 }

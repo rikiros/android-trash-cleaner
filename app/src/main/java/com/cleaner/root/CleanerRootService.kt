@@ -9,10 +9,21 @@ import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import com.topjohnwu.superuser.ipc.RootService
+import java.io.BufferedOutputStream
+import java.io.DataOutputStream
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CleanerRootService : RootService() {
+
+    private val walkExecutor: ExecutorService = Executors.newFixedThreadPool(WALK_WORKER_THREADS)
+    private val activeScans = ConcurrentHashMap<Int, AtomicBoolean>()
+    private val fsWalker = DirectFsWalker()
 
     private val binder = object : IRootCleanerService.Stub() {
         override fun ping(): Boolean = true
@@ -60,24 +71,87 @@ class CleanerRootService : RootService() {
             excludePrefixes: Array<out String>?,
             writePipe: ParcelFileDescriptor?
         ) {
-            // Placeholder until Plan 01-03 wires DirectFsWalker + BinaryWireCodec.
+            if (writePipe == null) {
+                Log.w(TAG, "streamWalk called with null writePipe for scanId=$scanId")
+                return
+            }
+            val rootList = roots?.filter { it.isNotBlank() }.orEmpty()
+            val excludeList = excludePrefixes?.filter { it.isNotBlank() }.orEmpty()
+            val cancelFlag = AtomicBoolean(false)
+            activeScans[scanId] = cancelFlag
+
             try {
-                Log.d(TAG, "streamWalk placeholder invoked for scanId=$scanId")
-            } finally {
-                try {
-                    writePipe?.close()
-                } catch (e: IOException) {
-                    Log.w(TAG, "Failed to close writePipe for scanId=$scanId", e)
+                walkExecutor.execute {
+                    runWalkWorker(scanId, rootList, excludeList, writePipe, cancelFlag)
                 }
+            } catch (e: RejectedExecutionException) {
+                activeScans.remove(scanId, cancelFlag)
+                Log.w(TAG, "Walk executor rejected scanId=$scanId", e)
+                closeQuietly(writePipe, scanId)
             }
         }
 
         override fun cancelScan(scanId: Int) {
-            Log.d(TAG, "cancelScan placeholder invoked for scanId=$scanId")
+            val flag = activeScans[scanId]
+            if (flag != null) {
+                flag.set(true)
+                Log.d(TAG, "Cancellation flagged for scanId=$scanId")
+            }
         }
     }
 
     override fun onBind(intent: Intent): IBinder = binder
+
+    override fun onDestroy() {
+        activeScans.values.forEach { it.set(true) }
+        activeScans.clear()
+        walkExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun runWalkWorker(
+        scanId: Int,
+        roots: List<String>,
+        excludePrefixes: List<String>,
+        writePipe: ParcelFileDescriptor,
+        cancelFlag: AtomicBoolean
+    ) {
+        try {
+            val outputStream = ParcelFileDescriptor.AutoCloseOutputStream(writePipe)
+            val dataOut = DataOutputStream(BufferedOutputStream(outputStream, PIPE_BUFFER_BYTES))
+            dataOut.use { out ->
+                fsWalker.walk(
+                    roots = roots,
+                    excludePrefixes = excludePrefixes,
+                    isCancelled = { cancelFlag.get() || Thread.currentThread().isInterrupted },
+                    onRecord = { record ->
+                        BinaryWireCodec.writeRecord(out, record)
+                    }
+                )
+                if (!cancelFlag.get() && !Thread.currentThread().isInterrupted) {
+                    BinaryWireCodec.writeEof(out)
+                    out.flush()
+                }
+            }
+        } catch (e: IOException) {
+            if (cancelFlag.get()) {
+                Log.d(TAG, "streamWalk scanId=$scanId stopped after cancellation: ${e.message}")
+            } else {
+                Log.w(TAG, "streamWalk scanId=$scanId pipe I/O terminated: ${e.message}", e)
+            }
+        } finally {
+            activeScans.remove(scanId, cancelFlag)
+            closeQuietly(writePipe, scanId)
+        }
+    }
+
+    private fun closeQuietly(pfd: ParcelFileDescriptor, scanId: Int) {
+        try {
+            pfd.close()
+        } catch (e: IOException) {
+            Log.d(TAG, "Closing writePipe for scanId=$scanId returned: ${e.message}")
+        }
+    }
 
     private fun readLinkSafe(path: String): String {
         return try {
@@ -137,6 +211,8 @@ class CleanerRootService : RootService() {
 
     companion object {
         private const val TAG = "CleanerRootService"
+        private const val WALK_WORKER_THREADS = 2
+        private const val PIPE_BUFFER_BYTES = 65_536
         private const val SELF_MNT_NS_PATH = "/proc/self/ns/mnt"
         private const val INIT_MNT_NS_PATH = "/proc/1/ns/mnt"
         private const val DATA_MEDIA_ROOT = "/data/media/0"
