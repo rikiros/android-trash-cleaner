@@ -101,7 +101,6 @@ dependencies {
 
     implementation(libs.libsu.core)
     implementation(libs.libsu.service)
-    implementation(libs.libsu.nio)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

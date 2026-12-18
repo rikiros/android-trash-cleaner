@@ -1,8 +1,9 @@
 # Keep all libsu RootService subclasses instantiated via reflection in uid=0 app_process
 -keep class * extends com.topjohnwu.superuser.ipc.RootService { *; }
 
-# Keep libsu reflection and Binder/IPC entry points under R8 full mode
--keep class com.topjohnwu.superuser.** { *; }
+# Keep libsu IPC and internal RootServerMain/Binder reflection entry points under R8 full mode
+-keep class com.topjohnwu.superuser.ipc.** { *; }
+-keep class com.topjohnwu.superuser.internal.** { *; }
 
 # Keep AIDL generated Binder stubs and proxies for IRootCleanerService
 -keep class com.cleaner.root.IRootCleanerService$** { *; }
