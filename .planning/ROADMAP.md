@@ -30,7 +30,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Launching the app on a rooted device displays verified KernelSU/Magisk root status, mount-namespace health (`FLAG_MOUNT_MASTER`), and `libsu` `RootService` binding status.
   3. When root is denied, revoked, or mount-namespace binding fails, the user sees actionable diagnostics distinguishing root denial from service/namespace misconfiguration.
   4. Triggering a full storage scan streams entries from a persistent `uid=0` `RootService` over a pipe without per-file `su -c` spawns and completes warm scans in under 10 seconds.
-**Plans:** TBD
+**Plans:** 1/3 plans executed
+- [x] 01-01-PLAN.md
+- [ ] 01-02-PLAN.md
+- [ ] 01-03-PLAN.md
 
 ### Phase 2: Safe Dry-Run Cleaning Engine & Core Root Cleaners
 **Goal:** User can safely scan, inspect in a risk-tiered Material You dry-run diff, and one-tap clean app caches, system junk, and verified multi-user orphaned folders with zero false positives.
@@ -87,7 +90,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Root IPC Backbone & Signed CI Build | 0/0 | Not started | - |
+| 1. Root IPC Backbone & Signed CI Build | 1/3 | In Progress | - |
 | 2. Safe Dry-Run Cleaning Engine & Core Root Cleaners | 0/0 | Not started | - |
 | 3. Media Intelligence, Deduplication & MediaStore Sync | 0/0 | Not started | - |
 | 4. Chat & Social Media Bloat Triage | 0/0 | Not started | - |
