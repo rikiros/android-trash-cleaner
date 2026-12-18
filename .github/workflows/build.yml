@@ -5,6 +5,11 @@ on:
     branches: [master, main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      allow_ephemeral_keystore:
+        description: 'Allow ephemeral CI keystore when release signing secrets are absent'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,6 +67,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ALLOW_EPHEMERAL_KEYSTORE: ${{ inputs.allow_ephemeral_keystore || 'false' }}
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
@@ -76,8 +82,8 @@ jobs:
               echo "RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
             } >> "$GITHUB_ENV"
             echo "Configured release signing using repository keystore secrets."
-          else
-            echo "::warning::Release keystore secrets are not all configured; generating an ephemeral RSA-2048 keystore for CI verification."
+          elif [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] || { [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ "${ALLOW_EPHEMERAL_KEYSTORE:-false}" = "true" ]; }; then
+            echo "::warning::Release keystore secrets are not all configured; generating an ephemeral RSA-2048 keystore for ${GITHUB_EVENT_NAME} verification."
             EPHEMERAL_PASS="ephemeral-ci-keystore-pass"
             EPHEMERAL_ALIAS="ci-ephemeral"
             keytool -genkeypair -v \
@@ -96,6 +102,9 @@ jobs:
               echo "RELEASE_KEY_ALIAS=$EPHEMERAL_ALIAS"
               echo "RELEASE_KEY_PASSWORD=$EPHEMERAL_PASS"
             } >> "$GITHUB_ENV"
+          else
+            echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required for ${GITHUB_EVENT_NAME:-push} builds. Ephemeral keystores are only allowed on pull_request or workflow_dispatch with allow_ephemeral_keystore=true." >&2
+            exit 1
           fi
 
       - name: Run unit tests and assemble signed release APK
