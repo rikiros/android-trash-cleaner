@@ -148,18 +148,18 @@ jobs:
             for so in "${SO_FILES[@]}"; do
               echo "Checking 16 KB PT_LOAD alignment for $so"
               "$READELF_BIN" -lW "$so" | python3 -c '
-import sys
-fname = sys.argv[1]
-bad = False
-for line in sys.stdin:
-    parts = line.split()
-    if parts and parts[0] == "LOAD":
-        align = int(parts[-1], 0)
-        if align < 0x4000:
-            print(f"ERROR: {fname} has PT_LOAD alignment {parts[-1]} (< 0x4000)", file=sys.stderr)
-            bad = True
-sys.exit(1 if bad else 0)
-' "$so"
+          import sys
+          fname = sys.argv[1]
+          bad = False
+          for line in sys.stdin:
+              parts = line.split()
+              if parts and parts[0] == "LOAD":
+                  align = int(parts[-1], 0)
+                  if align < 0x4000:
+                      print(f"ERROR: {fname} has PT_LOAD alignment {parts[-1]} (< 0x4000)", file=sys.stderr)
+                      bad = True
+          sys.exit(1 if bad else 0)
+          ' "$so"
             done
           fi
 
