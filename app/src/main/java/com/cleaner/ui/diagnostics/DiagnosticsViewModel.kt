@@ -162,8 +162,9 @@ class DiagnosticsViewModel(
     }
 
     private fun launchHealthCheck(forceRebind: Boolean) {
-        activeCheckJob?.cancel()
+        val previousJob = activeCheckJob
         activeCheckJob = viewModelScope.launch {
+            previousJob?.cancelAndJoin()
             _rootHealth.value = RootHealthState.Checking
             if (forceRebind) {
                 activeScanJob?.cancelAndJoin()
