@@ -35,7 +35,7 @@ jobs:
           gradle-version: '9.6.0'
           cache-provider: 'basic'
 
-      - name: Ensure Android SDK platform 37 and Build-Tools 35+
+      - name: Ensure Android SDK platform 37.1 and Build-Tools 35+
         shell: bash
         run: |
           set -euo pipefail
@@ -51,8 +51,8 @@ jobs:
 
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 
-          if [ ! -d "$SDK_ROOT/platforms/android-37.0" ]; then
-            "$SDKMANAGER" "platforms;android-37.0"
+          if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
+            "$SDKMANAGER" "platforms;android-37.1"
           fi
 
           HAS_BT35=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | grep -E '^(3[5-9]|[4-9][0-9])\.' | head -n 1 || true)
