@@ -105,9 +105,43 @@ class BinaryWireCodecTest {
     }
 
     @Test
-    fun cleanStreamEndAtFrameBoundaryReturnsNull() {
-        val input = DataInputStream(ByteArrayInputStream(ByteArray(0)))
-        assertNull(BinaryWireCodec.readRecord(input))
+    fun prematureStreamEndWithoutEofSentinelThrowsIoException() {
+        DataInputStream(ByteArrayInputStream(ByteArray(0))).use { emptyInput ->
+            try {
+                BinaryWireCodec.readRecord(emptyInput)
+                fail("Expected IOException on empty stream without RecordType.EOF sentinel")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty().contains("EOF", ignoreCase = true))
+            }
+        }
+
+        val withoutEof = ByteArrayOutputStream().use { baos ->
+            DataOutputStream(baos).use { out ->
+                BinaryWireCodec.writeRecord(
+                    out,
+                    FileRecord(
+                        type = RecordType.FILE,
+                        path = "/data/media/0/no_eof.bin",
+                        sizeBytes = 64L,
+                        allocatedBytes = 4096L,
+                        mtimeSec = 100L,
+                        inode = 2L,
+                        devId = 1L
+                    )
+                )
+            }
+            baos.toByteArray()
+        }
+        DataInputStream(ByteArrayInputStream(withoutEof)).use { input ->
+            val first = BinaryWireCodec.readRecord(input)
+            assertEquals("/data/media/0/no_eof.bin", first?.path)
+            try {
+                BinaryWireCodec.readRecord(input)
+                fail("Expected IOException when stream closes without RecordType.EOF sentinel")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty().contains("EOF", ignoreCase = true))
+            }
+        }
     }
 
     @Test

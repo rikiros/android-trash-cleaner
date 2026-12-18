@@ -40,7 +40,7 @@ object BinaryWireCodec {
     fun readRecord(input: DataInputStream): FileRecord? {
         val rawType = input.read()
         if (rawType == -1) {
-            return null
+            throw EOFException("Unexpected end of stream before RecordType.EOF sentinel")
         }
         val type = RecordType.fromCode(rawType.toByte())
             ?: throw IOException("Unknown wire record type code: $rawType")
