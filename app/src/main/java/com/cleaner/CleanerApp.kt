@@ -2,6 +2,7 @@ package com.cleaner
 
 import android.app.Application
 import android.content.Context
+import com.cleaner.root.RootBridgeClient
 import com.topjohnwu.superuser.Shell
 
 class CleanerApp : Application() {
@@ -28,4 +29,6 @@ class CleanerApp : Application() {
 
 class AppContainer(
     val appContext: Context
-)
+) {
+    val rootBridgeClient: RootBridgeClient = RootBridgeClient(appContext)
+}
