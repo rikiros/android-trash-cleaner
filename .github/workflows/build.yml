@@ -51,8 +51,8 @@ jobs:
 
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 
-          if [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
-            "$SDKMANAGER" "platforms;android-37"
+          if [ ! -d "$SDK_ROOT/platforms/android-37.0" ]; then
+            "$SDKMANAGER" "platforms;android-37.0"
           fi
 
           HAS_BT35=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | grep -E '^(3[5-9]|[4-9][0-9])\.' | head -n 1 || true)
