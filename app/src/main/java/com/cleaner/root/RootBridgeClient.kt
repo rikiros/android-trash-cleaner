@@ -343,9 +343,10 @@ class RootBridgeClient(
     private suspend fun bindServiceWithTimeout(): BindAttempt {
         var pendingConnection: ServiceConnection? = null
         val settled = AtomicBoolean(false)
+        val disconnected = AtomicBoolean(false)
         return try {
-            val service = withTimeout(BIND_TIMEOUT_MS) {
-                suspendCancellableCoroutine<IRootCleanerService?> { cont ->
+            val bound = withTimeout(BIND_TIMEOUT_MS) {
+                suspendCancellableCoroutine<BoundConnection?> { cont ->
                     val conn = object : ServiceConnection {
                         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                             if (!cont.isActive || !settled.compareAndSet(false, true)) {
@@ -354,13 +355,20 @@ class RootBridgeClient(
                                 return
                             }
                             val stub = IRootCleanerService.Stub.asInterface(binder)
-                            activeService = stub
-                            activeConnection = this
-                            cont.resume(stub)
+                            if (stub == null) {
+                                unbindConnectionNonSuspend(this)
+                                cont.resume(null)
+                                return
+                            }
+                            val connection = this
+                            cont.resume(BoundConnection(stub, connection)) { _, _, _ ->
+                                unbindConnectionNonSuspend(connection)
+                            }
                         }
 
                         override fun onServiceDisconnected(name: ComponentName) {
                             Log.w(TAG, "CleanerRootService disconnected: $name")
+                            disconnected.set(true)
                             if (activeConnection === this) {
                                 activeService = null
                                 activeConnection = null
@@ -373,6 +381,7 @@ class RootBridgeClient(
 
                         override fun onBindingDied(name: ComponentName) {
                             Log.w(TAG, "CleanerRootService binding died: $name")
+                            disconnected.set(true)
                             if (activeConnection === this) {
                                 activeService = null
                                 activeConnection = null
@@ -387,10 +396,6 @@ class RootBridgeClient(
 
                     cont.invokeOnCancellation {
                         if (settled.compareAndSet(false, true)) {
-                            unbindConnectionNonSuspend(conn)
-                        } else if (activeConnection === conn) {
-                            activeService = null
-                            activeConnection = null
                             unbindConnectionNonSuspend(conn)
                         }
                     }
@@ -411,24 +416,27 @@ class RootBridgeClient(
                     }
                 }
             }
-            if (service != null) {
-                BindAttempt.Success(service)
+            if (bound != null) {
+                if (disconnected.get()) {
+                    unbindConnection(bound.connection)
+                    return BindAttempt.Failed("CleanerRootService disconnected before completing bind.")
+                }
+                activeService = bound.service
+                activeConnection = bound.connection
+                verifiedHealthy = false
+                if (disconnected.get()) {
+                    unbindInternal()
+                    return BindAttempt.Failed("CleanerRootService disconnected immediately after bind.")
+                }
+                BindAttempt.Success(bound.service)
             } else {
                 pendingConnection?.let { unbindConnection(it) }
-                if (activeConnection === pendingConnection) {
-                    activeService = null
-                    activeConnection = null
-                }
                 BindAttempt.Failed("CleanerRootService disconnected before completing bind.")
             }
         } catch (_: TimeoutCancellationException) {
             Log.w(TAG, "CleanerRootService bind timed out after ${BIND_TIMEOUT_MS}ms; unbinding")
             settled.set(true)
             pendingConnection?.let { unbindConnection(it) }
-            if (activeConnection === pendingConnection) {
-                activeService = null
-                activeConnection = null
-            }
             BindAttempt.Timeout(BIND_TIMEOUT_MS)
         }
     }
@@ -488,6 +496,11 @@ class RootBridgeClient(
         isKsu = isKsu,
         isMagisk = isMagisk,
         isApatch = isApatch
+    )
+
+    private data class BoundConnection(
+        val service: IRootCleanerService,
+        val connection: ServiceConnection
     )
 
     private sealed interface BindAttempt {
