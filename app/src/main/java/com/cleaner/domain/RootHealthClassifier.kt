@@ -25,6 +25,8 @@ sealed interface RootBindOutcome {
 
 object RootHealthClassifier {
 
+    private val ksuTokenRegex = Regex("\\bksu\\b", RegexOption.IGNORE_CASE)
+
     fun detectManager(
         suVersion: String,
         isKsu: Boolean = false,
@@ -33,11 +35,11 @@ object RootHealthClassifier {
     ): RootManagerType {
         val normalized = suVersion.trim()
         return when {
-            normalized.contains("kernelsu", ignoreCase = true) ||
-                normalized.contains("ksu", ignoreCase = true) -> RootManagerType.KERNEL_SU
-            normalized.contains("apatch", ignoreCase = true) -> RootManagerType.APATCH
             normalized.contains("magisksu", ignoreCase = true) ||
                 normalized.contains("magisk", ignoreCase = true) -> RootManagerType.MAGISK
+            normalized.contains("kernelsu", ignoreCase = true) ||
+                ksuTokenRegex.containsMatchIn(normalized) -> RootManagerType.KERNEL_SU
+            normalized.contains("apatch", ignoreCase = true) -> RootManagerType.APATCH
             isKsu -> RootManagerType.KERNEL_SU
             isApatch -> RootManagerType.APATCH
             isMagisk -> RootManagerType.MAGISK
