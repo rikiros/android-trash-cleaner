@@ -17,9 +17,9 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".root.CleanerRootService"
-            android:exported="false" />
+        <!-- CleanerRootService extends libsu RootService (ContextWrapper, not android.app.Service)
+             and is launched via uid=0 app_process over RootService.bind(), so it must not be
+             registered as an AndroidManifest <service> component. -->
     </application>
 
 </manifest>
