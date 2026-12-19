@@ -114,6 +114,19 @@ class RootHealthClassifierTest {
     }
 
     @Test
+    fun classifiesRootDeniedWhenShellIsNotRootEvenIfFallbackFlagSet() {
+        val state = RootHealthClassifier.classify(
+            shellIsRoot = false,
+            mountMasterUsed = false,
+            mountMasterFallbackUsed = true,
+            shellSuVersion = "KernelSU 1.0.2",
+            bindOutcome = RootBindOutcome.NotAttempted
+        )
+
+        assertTrue(state is RootHealthState.RootDenied)
+    }
+
+    @Test
     fun classifiesMountMasterFallbackAsMountNamespaceMismatch() {
         val state = RootHealthClassifier.classify(
             shellIsRoot = true,

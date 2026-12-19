@@ -54,7 +54,7 @@ object RootHealthClassifier {
         shellSuVersion: String,
         bindOutcome: RootBindOutcome
     ): RootHealthState {
-        if (!shellIsRoot && !mountMasterFallbackUsed) {
+        if (!shellIsRoot) {
             return RootHealthState.RootDenied(
                 reason = "Superuser access was denied or no root manager responded.",
                 remediationSteps = rootDeniedSteps()
