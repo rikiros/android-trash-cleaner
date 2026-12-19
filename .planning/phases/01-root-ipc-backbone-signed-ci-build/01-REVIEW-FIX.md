@@ -28,7 +28,7 @@ All 2 Critical (BLOCKER) and 4 Warning findings from `01-REVIEW.md` were fixed a
 - **Verified locally:** Tier 1 post-edit file re-reads on every modified section; inline Python ELF checker syntax verified with `python3` `ast.parse` (`PYTHON_AST_OK`); clean git working tree with 6 atomic commits.
 - **Not verified locally:** Kotlin compilation (`:app:compileDebugKotlin`), JUnit execution (`:app:testDebugUnitTest`), full YAML parsing (`PyYAML` absent), and GitHub Actions CI execution (`gradle` and `kotlinc` are not installed in this Termux environment). Full compile/test/APK/CI verification must run in GitHub Actions.
 
-## Fixed Findings
+## Fixed Issues
 
 ### CR-01: Unhealthy or non-uid=0 RootService remains cached and is reused by `streamWalk()` without health re-verification
 - **Commit:** `50d6c1d`
