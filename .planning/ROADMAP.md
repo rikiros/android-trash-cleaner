@@ -12,7 +12,7 @@ Android Trash Cleaner is built as five vertical MVP slices that move from a veri
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Root IPC Backbone & Signed CI Build** - Verified KernelSU/Magisk root binding, streaming `uid=0` scan pipe, and automated `< 10 MB` signed APK CI
+- [x] **Phase 1: Root IPC Backbone & Signed CI Build** - Verified KernelSU/Magisk root binding, streaming `uid=0` scan pipe, and automated `< 10 MB` signed APK CI (completed 2026-12-19)
 - [ ] **Phase 2: Safe Dry-Run Cleaning Engine & Core Root Cleaners** - Declarative risk engine, zero-false-positive `uid=0` deletion guards, Material You dry-run UI, and app cache, system junk, and orphan cleaners
 - [ ] **Phase 3: Media Intelligence, Deduplication & MediaStore Sync** - Incremental 3-stage exact dedup, burst/similar photo grouping with sharpest-keeper scoring, heavy/stale presets, and ghost-free MediaStore sync
 - [ ] **Phase 4: Chat & Social Media Bloat Triage** - App-aware Telegram, Messenger, and Zalo media/cache triage protecting local-only files, databases, and backups
@@ -30,7 +30,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Launching the app on a rooted device displays verified KernelSU/Magisk root status, mount-namespace health (`FLAG_MOUNT_MASTER`), and `libsu` `RootService` binding status.
   3. When root is denied, revoked, or mount-namespace binding fails, the user sees actionable diagnostics distinguishing root denial from service/namespace misconfiguration.
   4. Triggering a full storage scan streams entries from a persistent `uid=0` `RootService` over a pipe without per-file `su -c` spawns and completes warm scans in under 10 seconds.
-**Plans:** 3/3 plans executed
+**Plans:** 3/3 plans complete
 - [x] 01-01-PLAN.md
 - [x] 01-02-PLAN.md
 - [x] 01-03-PLAN.md
@@ -90,7 +90,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Root IPC Backbone & Signed CI Build | 3/3 | In Progress | - |
+| 1. Root IPC Backbone & Signed CI Build | 3/3 | Complete    | 2026-12-19 |
 | 2. Safe Dry-Run Cleaning Engine & Core Root Cleaners | 0/0 | Not started | - |
 | 3. Media Intelligence, Deduplication & MediaStore Sync | 0/0 | Not started | - |
 | 4. Chat & Social Media Bloat Triage | 0/0 | Not started | - |

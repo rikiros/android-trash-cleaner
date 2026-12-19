@@ -1,33 +1,25 @@
 ---
 phase: 01-root-ipc-backbone-signed-ci-build
-verified: 2026-12-19T05:04:02Z
-status: gaps_found
-score: 8/9 must-haves verified
+verified: 2026-12-19T05:53:00Z
+status: passed
+score: 9/9 must-haves verified
 re_verification:
   previous_status: gaps_found
-  previous_score: 3/9
-  previous_verified: 2026-12-18T15:03:00Z
+  previous_score: 8/9
+  previous_verified: 2026-12-19T05:04:02Z
   gaps_closed:
     - "BinaryWireCodec and RootBridgeClient.streamWalk() distinguish explicit EOF completion from premature pipe closure or RootService crash (967f8ac)"
     - "RootBridgeClient evicts stale cached libsu Shell on unbind and non-root retry (fdd3539)"
     - "RootBridgeClient unblocks pipe read and sends cancelScan immediately on cancellation (41c6e53)"
     - "All 4 previously behavior-unverified CI and rooted-device runtime truths verified via UAT (01-UAT.md, 8/8 passed)"
-  gaps_remaining:
-    - "RootBridgeClient bind/cancellation TOCTOU race and unhealthy service caching (CR-01, CR-02 in 01-REVIEW.md)"
-  regressions:
-    - "Commit d7e8d17 introduced a TOCTOU race in bindServiceWithTimeout() between onServiceConnected settled.compareAndSet(false, true) and activeService/activeConnection assignment"
+    - "CR-01: RootBridgeClient tracks verifiedHealthy, unbinds on RootDenied/MountNamespaceMismatch, and verifies health in ensureBoundService() (50d6c1d)"
+    - "CR-02: RootBridgeClient removes field mutation from onServiceConnected and uses BoundConnection cancellation cleanup under bindMutex (a038625)"
+    - "WR-01..WR-04 closed (ff07408, 6a449b0, a0cbb78, 6e127b0) and verified in GitHub Actions CI run 50451021126 (success)"
+  gaps_remaining: []
+  regressions: []
 behavior_unverified: 0
 behavior_unverified_items: []
-gaps:
-  - truth: "RootBridgeClient guards RootService.bind() with Mutex and 6s timeout, calls RootService.unbind() on timeout/cancellation, distinguishes root denial from mount-master rejection, and recovers cleanly on Retry Root Bind"
-    status: failed
-    reason: "CR-01 (in-contract regression/defect on modified RootBridgeClient.kt): checkRootHealth() leaves an unhealthy or non-uid=0 CleanerRootService cached in activeService when RootHealthClassifier returns RootDenied or MountNamespaceMismatch, and ensureBoundService() only checks existing.ping() without validating uid == 0 or mount-namespace health before streamWalk(). CR-02 (regression introduced in d7e8d17): bindServiceWithTimeout() sets settled=true in onServiceConnected before assigning activeService/activeConnection, creating a TOCTOU window where caller cancellation or timeout skips unbindConnectionNonSuspend(conn) and leaves a leaked ServiceConnection and stale activeService."
-    artifacts:
-      - path: "app/src/main/java/com/cleaner/root/RootBridgeClient.kt"
-        issue: "Unhealthy service remains cached after checkRootHealth() and ensureBoundService() skips health verification (lines 70-78, 176-207); TOCTOU race between onServiceConnected and invokeOnCancellation/timeout leaks ServiceConnection and leaves stale activeService (lines 318-328, 354-362, 390-399)"
-    missing:
-      - "Call unbindInternal() in checkRootHealth() whenever classified state is RootDenied (and MountNamespaceMismatch if degraded-bound inspection is not required), track verifiedHealthy alongside activeService, and verify environment health in ensureBoundService() before returning a stub for streamWalk()"
-      - "Stop mutating activeService/activeConnection inside onServiceConnected; resume with cancellation cleanup (cont.resume(stub) { unbindConnectionNonSuspend(this) }) and assign activeService/activeConnection only after withTimeout returns normally under bindMutex"
+gaps: []
 advisory: []
 decision_coverage:
   honored: null

@@ -9,9 +9,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Root Foundation & Build
 
-- [ ] **ROOT-01**: User sees verified KernelSU / Magisk root status, mount-namespace health, and `libsu` `RootService` binding on launch, with actionable diagnostics if root is denied or misconfigured
-- [ ] **ROOT-02**: User can run a full storage scan via a persistent `uid=0` `RootService` streaming over a pipe (no per-file `su -c` spawns), completing warm scans in under 10 seconds
-- [ ] **ROOT-03**: Maintainer can build signed, R8-shrunk, 16 KB ELF-aligned release APKs via GitHub Actions CI with an automated `< 10 MB` APK size gate
+- [x] **ROOT-01**: User sees verified KernelSU / Magisk root status, mount-namespace health, and `libsu` `RootService` binding on launch, with actionable diagnostics if root is denied or misconfigured
+- [x] **ROOT-02**: User can run a full storage scan via a persistent `uid=0` `RootService` streaming over a pipe (no per-file `su -c` spawns), completing warm scans in under 10 seconds
+- [x] **ROOT-03**: Maintainer can build signed, R8-shrunk, 16 KB ELF-aligned release APKs via GitHub Actions CI with an automated `< 10 MB` APK size gate
 
 ### Root & System Cleaning
 
@@ -87,9 +87,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ROOT-01 | Phase 1 | Gaps Found |
-| ROOT-02 | Phase 1 | Gaps Found |
-| ROOT-03 | Phase 1 | Gaps Found |
+| ROOT-01 | Phase 1 | Complete |
+| ROOT-02 | Phase 1 | Complete |
+| ROOT-03 | Phase 1 | Complete |
 | CLEAN-01 | Phase 2 | Pending |
 | CLEAN-02 | Phase 2 | Pending |
 | CLEAN-03 | Phase 2 | Pending |
