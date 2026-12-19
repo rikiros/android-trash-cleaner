@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -446,10 +447,13 @@ class RootBridgeClient(
         activeService = null
         activeConnection = null
         verifiedHealthy = false
-        if (conn != null) {
-            unbindConnection(conn)
+        try {
+            if (conn != null) {
+                unbindConnection(conn)
+            }
+        } finally {
+            evictCachedShell()
         }
-        evictCachedShell()
     }
 
     private fun evictCachedShell() {
@@ -462,7 +466,7 @@ class RootBridgeClient(
     }
 
     private suspend fun unbindConnection(conn: ServiceConnection) {
-        withContext(Dispatchers.Main.immediate) {
+        withContext(NonCancellable + Dispatchers.Main.immediate) {
             try {
                 RootService.unbind(conn)
             } catch (e: IllegalArgumentException) {
