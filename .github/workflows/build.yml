@@ -139,11 +139,18 @@ jobs:
 
           TMP_ELF_DIR=$(mktemp -d)
           trap 'rm -rf "$TMP_ELF_DIR"' EXIT
-          unzip -q "$APK_PATH" 'lib/arm64-v8a/*.so' -d "$TMP_ELF_DIR" 2>/dev/null || true
+          set +e
+          unzip -q "$APK_PATH" 'lib/*/*.so' -d "$TMP_ELF_DIR"
+          UNZIP_RC=$?
+          set -e
+          if [ "$UNZIP_RC" -ne 0 ] && [ "$UNZIP_RC" -ne 11 ]; then
+            echo "ERROR: unzip failed with exit code $UNZIP_RC while inspecting native libraries in $APK_PATH" >&2
+            exit 1
+          fi
 
           mapfile -t SO_FILES < <(find "$TMP_ELF_DIR" -type f -name '*.so' | sort)
           if [ "${#SO_FILES[@]}" -eq 0 ]; then
-            echo "No native arm64-v8a .so libraries in APK — 16 KB ELF compliant."
+            echo "No native .so libraries in APK — 16 KB ELF compliant."
           else
             READELF_BIN=$(command -v readelf || command -v llvm-readelf || true)
             if [ -z "$READELF_BIN" ]; then
@@ -155,14 +162,19 @@ jobs:
               "$READELF_BIN" -lW "$so" | python3 -c '
           import sys
           fname = sys.argv[1]
+          found_load = False
           bad = False
           for line in sys.stdin:
               parts = line.split()
               if parts and parts[0] == "LOAD":
+                  found_load = True
                   align = int(parts[-1], 0)
                   if align < 0x4000:
                       print(f"ERROR: {fname} has PT_LOAD alignment {parts[-1]} (< 0x4000)", file=sys.stderr)
                       bad = True
+          if not found_load:
+              print(f"ERROR: {fname} yielded no ELF PT_LOAD segments from readelf", file=sys.stderr)
+              bad = True
           sys.exit(1 if bad else 0)
           ' "$so"
             done
