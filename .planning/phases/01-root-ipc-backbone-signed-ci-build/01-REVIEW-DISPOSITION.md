@@ -5,27 +5,27 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Unhealthy or non-uid=0 RootService remains cached and is reused by `streamWalk()` without health re-verification"
   - id: CR-02
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "TOCTOU race between `onServiceConnected` and `invokeOnCancellation` leaks bound `ServiceConnection` and leaves stale `activeService`"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`unbindInternal()` nulls `activeConnection` before a cancellable `withContext(Dispatchers.Main.immediate)` call"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Release keystore passwords written to `$GITHUB_ENV`, exposing secrets to all subsequent CI steps"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "16 KB ELF alignment CI gate silently passes on `unzip` failures or empty `readelf` `LOAD` output"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`RootHealthClassifier.classify()` allows `shellIsRoot = false` with `mountMasterFallbackUsed = true` to bypass `RootDenied`"
   - id: IN-01
     severity: info
@@ -47,21 +47,21 @@ findings:
     severity: warning
     disposition: fixed
     title: "`launchHealthCheck` cancels prior check job without joining, risking stale state overwrite"
-open: 8
+open: 2
 total: 11
-recorded: 2026-12-19T04:58:30.180Z
+recorded: 2026-12-19T05:30:11.185Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
+| CR-01 | critical | fixed | 01-REVIEW-FIX.md |
+| CR-02 | critical | fixed | 01-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 01-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 01-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 01-REVIEW-FIX.md |
+| WR-04 | warning | fixed | 01-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | CR-03 | critical | fixed | 01-REVIEW-FIX.md (d7e8d17) (not in the current review) |
