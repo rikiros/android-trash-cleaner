@@ -60,7 +60,7 @@ jobs:
             "$SDKMANAGER" "build-tools;35.0.0"
           fi
 
-      - name: Prepare release signing keystore
+      - name: Run unit tests and assemble signed release APK
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -71,16 +71,15 @@ jobs:
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             chmod 600 "$KEYSTORE_PATH"
-            {
-              echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "RELEASE_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
-              echo "RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS"
-              echo "RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
+            export RELEASE_KEYSTORE_PATH="$KEYSTORE_PATH"
+            export RELEASE_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+            export RELEASE_KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            export RELEASE_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
             echo "Configured release signing using repository keystore secrets."
           elif [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] || { [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ "${ALLOW_EPHEMERAL_KEYSTORE:-false}" = "true" ]; }; then
             echo "::warning::Release keystore secrets are not all configured; generating an ephemeral RSA-2048 keystore for ${GITHUB_EVENT_NAME} verification."
@@ -96,20 +95,16 @@ jobs:
               -validity 1 \
               -dname "CN=AndroidTrashCleaner CI, OU=CI, O=AndroidTrashCleaner, L=Local, S=Local, C=US" >/dev/null
             chmod 600 "$KEYSTORE_PATH"
-            {
-              echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "RELEASE_KEYSTORE_PASSWORD=$EPHEMERAL_PASS"
-              echo "RELEASE_KEY_ALIAS=$EPHEMERAL_ALIAS"
-              echo "RELEASE_KEY_PASSWORD=$EPHEMERAL_PASS"
-            } >> "$GITHUB_ENV"
+            export RELEASE_KEYSTORE_PATH="$KEYSTORE_PATH"
+            export RELEASE_KEYSTORE_PASSWORD="$EPHEMERAL_PASS"
+            export RELEASE_KEY_ALIAS="$EPHEMERAL_ALIAS"
+            export RELEASE_KEY_PASSWORD="$EPHEMERAL_PASS"
           else
             echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required for ${GITHUB_EVENT_NAME:-push} builds. Ephemeral keystores are only allowed on pull_request or workflow_dispatch with allow_ephemeral_keystore=true." >&2
             exit 1
           fi
 
-      - name: Run unit tests and assemble signed release APK
-        shell: bash
-        run: gradle :app:testDebugUnitTest :app:assembleRelease --stacktrace
+          gradle :app:testDebugUnitTest :app:assembleRelease --stacktrace
 
       - name: Enforce < 10 MB release APK size gate
         shell: bash
