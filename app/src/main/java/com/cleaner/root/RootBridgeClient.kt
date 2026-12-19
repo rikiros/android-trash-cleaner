@@ -49,6 +49,8 @@ class RootBridgeClient(
     private var activeService: IRootCleanerService? = null
     @Volatile
     private var activeConnection: ServiceConnection? = null
+    @Volatile
+    private var verifiedHealthy: Boolean = false
 
     suspend fun checkRootHealth(): RootHealthState = withContext(Dispatchers.IO) {
         bindMutex.withLock {
@@ -68,13 +70,22 @@ class RootBridgeClient(
                 .trim()
 
             val bindOutcome = bindAndQueryEnvironment()
-            RootHealthClassifier.classify(
+            val state = RootHealthClassifier.classify(
                 shellIsRoot = true,
                 mountMasterUsed = true,
                 mountMasterFallbackUsed = false,
                 shellSuVersion = shellSuVersion,
                 bindOutcome = bindOutcome
             )
+            if (state is RootHealthState.Healthy) {
+                verifiedHealthy = true
+            } else {
+                verifiedHealthy = false
+                if (state is RootHealthState.RootDenied || state is RootHealthState.MountNamespaceMismatch) {
+                    unbindInternal()
+                }
+            }
+            state
         }
     }
 
@@ -175,7 +186,7 @@ class RootBridgeClient(
 
     private suspend fun ensureBoundService(): IRootCleanerService = bindMutex.withLock {
         val existing = activeService
-        if (existing != null) {
+        if (existing != null && verifiedHealthy) {
             try {
                 if (existing.ping()) {
                     return@withLock existing
@@ -185,6 +196,8 @@ class RootBridgeClient(
             } catch (e: RemoteException) {
                 Log.w(TAG, "Cached RootService ping failed; rebinding for streamWalk", e)
             }
+            unbindInternal()
+        } else if (existing != null) {
             unbindInternal()
         }
 
@@ -197,13 +210,32 @@ class RootBridgeClient(
             throw IOException("Root shell unavailable for streamWalk")
         }
 
-        when (val result = bindServiceWithTimeout()) {
-            is BindAttempt.Success -> result.service
-            is BindAttempt.Timeout -> throw IOException(
-                "CleanerRootService bind timed out after ${result.timeoutMs} ms"
-            )
-            is BindAttempt.Failed -> throw IOException(result.detail)
+        val shellSuVersion = Shell.cmd("su -v")
+            .exec()
+            .out
+            .joinToString(" ")
+            .trim()
+
+        val bindOutcome = bindAndQueryEnvironment()
+        val healthState = RootHealthClassifier.classify(
+            shellIsRoot = true,
+            mountMasterUsed = true,
+            mountMasterFallbackUsed = false,
+            shellSuVersion = shellSuVersion,
+            bindOutcome = bindOutcome
+        )
+        if (healthState !is RootHealthState.Healthy) {
+            unbindInternal()
+            throw IOException("CleanerRootService failed health verification for streamWalk: $healthState")
         }
+
+        val service = activeService
+        if (service == null) {
+            verifiedHealthy = false
+            throw IOException("CleanerRootService disconnected immediately after health verification")
+        }
+        verifiedHealthy = true
+        service
     }
 
     private fun closeQuietly(pfd: ParcelFileDescriptor, label: String, scanId: Int) {
@@ -332,6 +364,7 @@ class RootBridgeClient(
                             if (activeConnection === this) {
                                 activeService = null
                                 activeConnection = null
+                                verifiedHealthy = false
                             }
                             if (cont.isActive && settled.compareAndSet(false, true)) {
                                 cont.resume(null)
@@ -343,6 +376,7 @@ class RootBridgeClient(
                             if (activeConnection === this) {
                                 activeService = null
                                 activeConnection = null
+                                verifiedHealthy = false
                             }
                             if (cont.isActive && settled.compareAndSet(false, true)) {
                                 cont.resume(null)
@@ -403,6 +437,7 @@ class RootBridgeClient(
         val conn = activeConnection
         activeService = null
         activeConnection = null
+        verifiedHealthy = false
         if (conn != null) {
             unbindConnection(conn)
         }
